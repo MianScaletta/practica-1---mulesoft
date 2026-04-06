@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+	<http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config" doc:id="1a97d60b-c950-4527-bfbe-1ff5ed450876" >
+		<http:listener-connection host="0.0.0.0" port="8081" />
+	</http:listener-config>
+	<db:config name="Database_Config" doc:name="Database Config" doc:id="cf57ff58-9607-42f2-b8aa-51d18ba918dd" >
+		<db:mssql-connection host="localhost" port="1433" user="MiguelCalderon" password="5825" databaseName="mulesoft" />
+	</db:config>
+	<flow name="primeraapiFlow" doc:id="be23a394-c43c-4970-bee6-5d18e3184172" >
+		<http:listener doc:name="Listener" doc:id="9d5ab5c1-eff1-4467-883d-2866bb928b6c" config-ref="HTTP_Listener_config" path="/registro"/>
+		<ee:transform doc:name="Transform Message" doc:id="86d8da24-2f56-4b99-b9f2-36cdadbc603a" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/java
+---
+{
+	"nombre_completo": (payload.nombre default "") ++ " " ++ (payload.apellido default ""),
+	"carrera": upper(payload.carrera),
+	"promedio": payload.promedio,
+	"fecha_registro": now() as String {format: "yyyy-MM-dd"}
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<set-variable value="#[payload.nombre_completo]" doc:name="Set Variable" doc:id="0a1a309f-ed04-4523-9d16-590ca1b0a6c4" variableName="nombre_guardado"/>
+		<db:insert doc:name="Insert" doc:id="d52f0339-8dcb-4da6-b4df-9c1f7096e806" config-ref="Database_Config">
+			<db:sql ><![CDATA[INSERT INTO alumnos (nombre_completo, carrera, promedio, fecha_registro) 
+VALUES (:nombre, :carrera, :promedio, :fecha)]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+  "nombre": payload.nombre_completo,
+  "carrera": payload.carrera,
+  "promedio": payload.promedio,
+  "fecha": now() as String {format: "yyyy-MM-dd"}
+}]]]></db:input-parameters>
+		</db:insert>
+		<ee:transform doc:name="Transform Message" doc:id="b1ae399c-e8bc-45a6-8a8a-ae9491f5fc9d" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "status": "Exitoso",
+  "mensaje": "El alumno " ++ (vars.nombre_guardado default "registrado") ++ " ha sido guardado correctamente.",
+  "fecha_proceso": now() as String {format: "dd/MM/yyyy HH:mm:ss"},
+  "id_transaccion": correlationId
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</flow>
+</mule>
